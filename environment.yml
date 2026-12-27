@@ -18,4 +18,6 @@ dependencies:
   - deprecated
 
   - pip:
-    - "hmmcma @ git+https://github.com/Omar-Chatila/cma_hmm.git@main"
+    # Publish the prepared hmmcma update on this branch before deploying.
+    # Until then, install ../hmmcma locally (see README).
+    - "hmmcma @ git+https://github.com/Omar-Chatila/cma_hmm.git@feature/sampling-aware-segmentation"

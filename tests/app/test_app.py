@@ -9,6 +9,7 @@ import pandas as pd
 
 from app.app import App, _add_utm, _normalise_unmodelled
 from app.configuration import parse_features, parse_rules
+from app.movement_hmm import MovementHMM
 from hmmcma import AnnotationResult, Feature
 from sdk.moveapps_io import MoveAppsIo
 
@@ -35,6 +36,41 @@ class AppTest(unittest.TestCase):
         self.addCleanup(self.artifacts.cleanup)
         os.environ["APP_ARTIFACTS_DIR"] = self.artifacts.name
         self.sut = App(moveapps_io=MoveAppsIo())
+
+    def test_default_method_uses_movement_hmm_without_gaussian_features(self):
+        source = trajectory_collection()
+        # A Gaussian-only feature selection must not affect MovementHMM.
+        output = self.sut.execute(source, {"features": "invalid"})
+
+        points = output.to_point_gdf()
+        self.assertEqual(len(points), len(source.to_point_gdf()))
+        self.assertEqual(points.state.iloc[0], -1)
+        self.assertTrue((points.state.iloc[1:] >= 0).all())
+        self.assertTrue(set(points.state).issubset({-1, 0, 1, 2}))
+        self.assertEqual(points.state.tolist(), points.cluster.tolist())
+        self.assertEqual(points.crs, source.get_crs())
+        self.assertTrue(points.geometry.equals(source.to_point_gdf().geometry))
+        self.assertNotIn("state", source.to_point_gdf())
+        self.assertGreater(os.path.getsize(os.path.join(self.artifacts.name, "state_plot.png")), 0)
+
+    def test_minimum_interval_excludes_bursts_but_retains_all_input_fixes(self):
+        fast = trajectory_collection().to_point_gdf()
+        fast["animal_id"] = "fast"
+        slow = fast.copy()
+        slow["animal_id"] = "slow"
+        slow.index = pd.date_range("2026-01-01", periods=len(slow), freq="10min", name="timestamp")
+        source = mpd.TrajectoryCollection(pd.concat([fast, slow]), traj_id_col="animal_id")
+
+        output = self.sut.execute(
+            source,
+            {"method": "movement_hmm", "num_states": 2, "min_sampling_interval_seconds": 300},
+        ).to_point_gdf()
+
+        self.assertEqual(len(output), len(fast) + len(slow))
+        self.assertTrue((output.loc[output.animal_id == "fast", "state"] == -1).all())
+        slow_states = output.loc[output.animal_id == "slow", "state"]
+        self.assertEqual(slow_states.iloc[0], -1)
+        self.assertTrue((slow_states.iloc[1:] >= 0).all())
 
     def test_hmm_adds_state_and_plot_artifact(self):
         output = self.sut.execute(
@@ -114,6 +150,15 @@ class AppTest(unittest.TestCase):
 
 
 class ConfigurationTest(unittest.TestCase):
+    def test_invalid_minimum_intervals_are_rejected(self):
+        for value in (-1, float("nan"), float("inf"), "bad", None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "finite and non-negative"):
+                MovementHMM(min_sampling_interval_seconds=value)
+
+    def test_no_sequences_at_minimum_interval_gives_actionable_error(self):
+        with self.assertRaisesRegex(ValueError, "No movement sequences remain"):
+            MovementHMM(min_sampling_interval_seconds=300).annotate(trajectory_collection())
+
     def test_feature_numbers_are_parsed_and_deduplicated(self):
         self.assertEqual(parse_features("1, 3 1"), (Feature.SPEED, Feature.TURN_ANGLE))
 

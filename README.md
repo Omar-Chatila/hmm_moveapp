@@ -2,8 +2,8 @@
 
 This MoveApp annotates movement fixes with behavioural states using the current
 [`hmmcma`](https://github.com/Omar-Chatila/cma_hmm) interfaces. It offers a
-data-driven Hidden Markov Model and the rule-based criteria segmentation backed
-by the bundled C++ engine.
+movement-specific Hidden Markov Model, a Gaussian HMM and rule-based criteria
+segmentation backed by the bundled C++ engine.
 
 ## Input and output
 
@@ -29,18 +29,30 @@ state plot and a state timeline per trajectory.
 
 ### Segmentation method (`method`)
 
-- `Hidden Markov Model`: fits a Gaussian HMM to the selected movement features.
+- `Movement HMM` (`movement_hmm`, default): the `MovementHMM` used in
+  `segmentation_settings.pdf`, with three states by default. It models movement
+  with gamma-distributed step lengths and signed circular von Mises turning
+  angles. At each sampling rate, step length is speed multiplied by the sampling
+  interval; this is the package's movement-specific speed/turn representation.
+  Exact zero steps are supported and undefined turns are marginalized.
+  Sampling-rate changes and gaps split sequences; models are fitted separately
+  for each sampling rate.
+- `Gaussian Hidden Markov Model` (`hmm`): fits a Gaussian HMM to the selected
+  movement features. Existing configurations with `method=hmm` keep this method.
 - `Criteria-based segmentation`: applies labelled rules through the hmmcma C++
   backend.
 
 ### Number of states (`num_states`)
 
-For HMM, this is the number of latent states. For criteria segmentation, this
+For either HMM, this is the number of latent states. The PDF uses **3** for all
+studies. For criteria segmentation, this
 must equal the number of semicolon-separated rules in `criteria_rules`.
 
-### HMM features (`features`)
+### Gaussian HMM features (`features`)
 
-Enter comma- or space-separated numbers. Repeated selections are ignored.
+Applies only to `method=hmm`. MovementHMM always uses its built-in step/turn
+representation and ignores this setting. Enter comma- or space-separated numbers.
+Repeated selections are ignored.
 
 1. SPEED
 2. DISTANCE
@@ -48,10 +60,22 @@ Enter comma- or space-separated numbers. Repeated selections are ignored.
 4. DIRECTION
 5. ANGULAR DIFFERENCE
 6. PERSISTENCE VELOCITY
-7. TERRAIN
 
-For example, `1,3` selects speed and turn angle. `TERRAIN` additionally requires
-a numeric input column named `terrain`.
+For example, `1,3` selects speed and turn angle. The updated package rejects
+terrain IDs and redundant combinations such as speed plus distance.
+
+### Minimum sampling interval (`min_sampling_interval_seconds`)
+
+MovementHMM only. The default **0** includes every sampling rate. Use **300**
+seconds for the Himalayan griffon study, whose movement-model training excludes
+intervals shorter than five minutes. Faster sampling blocks are excluded from
+fitting and annotation; the track is not resampled. Their original fixes remain
+in the output with `state=-1`, subject to `lfill` below. An error is reported if
+no eligible sequences remain.
+
+The PDF's 10% temporal training prefix refers to downstream kernel fitting.
+This segmentation App annotates the original input trajectory before thinning;
+it does not configure kernels, interpolation grids or utilization distributions.
 
 ### Criteria rules (`criteria_rules`)
 
@@ -88,6 +112,25 @@ If disabled, fixes not classified by the selected method have `state=-1`. If
 enabled, the App carries the most recent modelled state forward, independently
 inside every trajectory. Leading unmodelled fixes stay `-1`, so states never
 leak between animals.
+
+## Package requirement and local setup
+
+The default method requires a complete `hmmcma` checkout exporting
+`MovementHMM`, including `movement_hmm.py`. The complete update is prepared in
+the local sibling checkout `../hmmcma` on `feature/sampling-aware-segmentation`,
+but is not yet pushed. Updating from GitHub alone is therefore insufficient.
+After installing the
+environment dependencies, install that local package into the App's environment:
+
+```bash
+python -m pip install --upgrade --force-reinstall --no-deps ../hmmcma
+python -m unittest
+```
+
+For deployment to MoveApps, first commit and publish the prepared main-package
+update on `feature/sampling-aware-segmentation`. The `hmmcma` dependency in
+`environment.yml` points at that branch.
+Gaussian HMM and criteria configurations do not require `MovementHMM`.
 
 ## Errors and null handling
 

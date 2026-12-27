@@ -34,10 +34,28 @@ class App:
     def execute(self, data: TrajectoryCollection, config: dict) -> TrajectoryCollection:
         """Annotate input fixes and return them with a numeric ``state`` column."""
         data = _add_utm(data)
-        method = str(config.get("method", "hmm")).strip().lower()
+        method = str(config.get("method", "movement_hmm")).strip().lower()
         num_states = _positive_integer(config.get("num_states", 3), "num_states")
 
-        if method == "hmm":
+        if method == "movement_hmm":
+            try:
+                from app.movement_hmm import MovementHMM
+            except ImportError as exc:
+                raise RuntimeError(
+                    "MovementHMM requires the updated hmmcma package including movement_hmm.py. "
+                    "Install that package before running the study configuration."
+                ) from exc
+            annotator = MovementHMM(
+                num_states=num_states,
+                min_sampling_interval_seconds=config.get("min_sampling_interval_seconds", 0),
+            )
+            LOGGER.info(
+                "Running MovementHMM with %s states (gamma steps and von Mises turns); "
+                "minimum sampling interval: %s seconds",
+                num_states,
+                annotator.min_sampling_interval_seconds,
+            )
+        elif method == "hmm":
             features = parse_features(config.get("features", "1,3"))
             annotator = HMM(features=features, num_states=num_states)
             LOGGER.info(
@@ -54,7 +72,7 @@ class App:
                 ", ".join(rule.label for rule in rules),
             )
         else:
-            raise ValueError("Unknown method. Choose 'hmm' or 'criteria'.")
+            raise ValueError("Unknown method. Choose 'movement_hmm', 'hmm' or 'criteria'.")
 
         result = annotator.annotate(data)
         result = _normalise_unmodelled(result, method, _as_boolean(config.get("lfill", False)))

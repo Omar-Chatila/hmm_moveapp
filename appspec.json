@@ -4,13 +4,17 @@
     {
       "id": "method",
       "name": "Segmentation method",
-      "description": "Choose a data-driven Hidden Markov Model or the rule-based criteria segmentation implemented by the hmmcma C++ backend.",
-      "defaultValue": "hmm",
+      "description": "MovementHMM uses gamma-distributed step lengths and circular von Mises turning angles, as in the study configuration. The Gaussian HMM and rule-based segmentation are also available.",
+      "defaultValue": "movement_hmm",
       "type": "RADIOBUTTONS",
       "options": [
         {
+          "value": "movement_hmm",
+          "displayText": "Movement HMM (study configuration)"
+        },
+        {
           "value": "hmm",
-          "displayText": "Hidden Markov Model"
+          "displayText": "Gaussian Hidden Markov Model"
         },
         {
           "value": "criteria",
@@ -21,16 +25,23 @@
     {
       "id": "num_states",
       "name": "Number of states",
-      "description": "HMM: number of latent states. Criteria method: number of semicolon-separated rules in Criteria rules.",
+      "description": "MovementHMM and Gaussian HMM: number of latent states (study configuration: 3). Criteria method: number of semicolon-separated rules in Criteria rules.",
       "defaultValue": 3,
       "type": "INTEGER"
     },
     {
       "id": "features",
-      "name": "HMM features",
-      "description": "Comma-separated feature numbers (HMM only): 1 SPEED, 2 DISTANCE, 3 TURN ANGLE, 4 DIRECTION, 5 ANGULAR DIFFERENCE, 6 PERSISTENCE VELOCITY, 7 TERRAIN. Example: 1,3. TERRAIN requires a numeric terrain column.",
+      "name": "Gaussian HMM features",
+      "description": "Gaussian HMM only; ignored by MovementHMM, which always uses step lengths and signed turning angles. Comma-separated feature numbers: 1 SPEED, 2 DISTANCE, 3 TURN ANGLE, 4 DIRECTION, 5 ANGULAR DIFFERENCE, 6 PERSISTENCE VELOCITY. Example: 1,3. TERRAIN is no longer supported by hmmcma.",
       "defaultValue": "1,3",
       "type": "STRING"
+    },
+    {
+      "id": "min_sampling_interval_seconds",
+      "name": "Minimum sampling interval (seconds)",
+      "description": "MovementHMM only. Exclude faster sampling blocks from segmentation; 0 includes all sampling rates. Use 300 for the Himalayan griffon study to exclude bursts shorter than 5 minutes. Original fixes are retained as unmodelled (-1), or filled when Fill with last state is enabled. This does not resample the track.",
+      "defaultValue": 0,
+      "type": "DOUBLE"
     },
     {
       "id": "criteria_rules",
