@@ -1,4 +1,4 @@
-name: hmm-moveapp-sdk
+name: segmentation-sdk
 channels:
   - conda-forge
 dependencies:
@@ -18,6 +18,4 @@ dependencies:
   - deprecated
 
   - pip:
-    # Publish the prepared hmmcma update on this branch before deploying.
-    # Until then, install ../hmmcma locally (see README).
-    - "hmmcma @ git+https://github.com/Omar-Chatila/cma_hmm.git@feature/sampling-aware-segmentation"
+      - "hmmcma @ git+https://github.com/Omar-Chatila/cma_hmm.git@main"
